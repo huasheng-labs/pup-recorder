@@ -86,7 +86,7 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
   }
   const taker = new ScreenshotTaker({ marks: options.screenshots, width, height, outFiles });
 
-  await using frames = useFrameProtocol(options.useInnerProxy, !disableHwCodec);
+  await using frames = useFrameProtocol(options.useInnerProxy);
   const tInit = performance.now();
   const winP = loadWindow({ source, renderer: options, signal, onCreated: () => frames.closeSessions() });
   await using pipeline = await EncoderPipeline.create({ width, height, fps, outFiles, withAudio, disableHwCodec });

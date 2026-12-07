@@ -15,7 +15,7 @@ export async function withRerender<T>(signal: AbortSignal, action: () => Promise
     } catch (e) {
       signal.throwIfAborted();
       lastErr = e;
-      logger.warn(TAG, `retry ${attempt}/${MAX_RENDER_ATTEMPTS}: ${(e as Error).message}`);
+      logger.warn(TAG, `retry ${attempt}/${MAX_RENDER_ATTEMPTS}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   throw lastErr;

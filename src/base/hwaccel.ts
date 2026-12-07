@@ -13,6 +13,3 @@ export const canIUseGPU = new Lazy(() => {
   logger.debug(TAG, "gpu:", result);
   return result;
 });
-
-// One device for all video decoding: auto() opens a new device (a CUDA context each) on every call.
-export const hwDecodeDevice = new Lazy(() => HardwareContext.auto());

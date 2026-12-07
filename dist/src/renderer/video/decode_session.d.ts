@@ -1,35 +1,19 @@
+import type { Engine } from "pup-recorder/mighty-rs";
 import type { VideoMeta } from "./frame_server";
+export interface DecodeSessionOptions {
+    engine: Engine;
+    src: string;
+    meta: VideoMeta;
+}
 export declare class DecodeSession {
     readonly meta: VideoMeta;
-    private readonly _src;
-    private readonly _hwDecode;
-    private _buf;
-    private _ready;
-    private _want;
-    private _done;
+    private readonly _project;
+    private readonly _renderer;
+    private readonly _frames;
+    private readonly _inflight;
     private _closed;
-    private _gen;
-    private _ctrl;
-    private _resume;
-    private _restart;
-    private readonly _waiters;
-    private readonly _leadFrames;
-    private readonly _keepCount;
-    private readonly _seekJump;
-    private _seekTo?;
-    private _passFrom;
-    private readonly _pumpDone;
-    constructor(meta: VideoMeta, _src: () => string, _hwDecode: boolean);
-    getFrame(raw: number): Promise<Buffer | undefined>;
-    private mustRepoint;
+    private constructor();
+    static open({ engine, src, meta }: DecodeSessionOptions): Promise<DecodeSession>;
+    getFrame(idx: number): Promise<Buffer | undefined>;
     close(): Promise<void>;
-    private wake;
-    private waitEvent;
-    private signal;
-    private requestRestart;
-    private pump;
-    private decodePass;
-    private pause;
-    private untilRestart;
-    private evict;
 }

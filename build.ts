@@ -20,7 +20,8 @@ const common: Options = {
   silent: true,
   target: "node22",
   shims: true,
-  external: Object.keys(dependencies),
+  // The vendored kernel ships as its own module, loaded beside the bundle at runtime.
+  external: [...Object.keys(dependencies), "pup-recorder/mighty-rs"],
   sourcemap: "inline",
   minify: true,
   treeshake: true,
@@ -32,6 +33,8 @@ await build({
   entry: [
     "src/index.ts", //
     "src/cli.ts",
+    // Electron's main process imports the kernel, an ES module with top-level await.
+    "src/app.ts",
   ],
   format: "esm",
   outDir: "dist",
@@ -39,13 +42,6 @@ await build({
 
 // The `bin` target: bun chmods it on install anyway, so state the mode here rather than let it differ per command.
 await chmod("dist/cli.js", 0o755);
-
-await build({
-  ...common,
-  entry: ["src/app.ts"],
-  format: "cjs",
-  outDir: "dist",
-});
 
 // Sandboxed preloads can only require electron, so this one entry goes without the source-map-support banner.
 await build({

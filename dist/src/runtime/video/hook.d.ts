@@ -18,6 +18,7 @@ export declare class VideoHook {
     readonly cache: FrameCache;
     rvfcSeq: number;
     currMs: number;
+    origin?: number;
     private _upgrading;
     private _lastUpgradeAt;
     private _lastSnapshot;

@@ -62,8 +62,11 @@ async function paint(hook: VideoHook, video: HTMLVideoElement, state: VideoState
 
 // Virtual-time tick: sync overlays, advance each hooked video's clock (loop/end), paint the due frame.
 export function advance(hook: VideoHook, timestampMs: number): Promise<unknown> {
-  const dt = Math.max(0, timestampMs - hook.currMs) / 1000;
-  hook.currMs = timestampMs;
+  // A frame attached mid-capture starts its own clock at zero, matching the tick hook's origin.
+  hook.origin ??= timestampMs;
+  const ms = timestampMs - hook.origin;
+  const dt = Math.max(0, ms - hook.currMs) / 1000;
+  hook.currMs = ms;
   const ps: Promise<unknown>[] = [];
   document.querySelectorAll("video").forEach((el) => {
     const video = el as HTMLVideoElement;

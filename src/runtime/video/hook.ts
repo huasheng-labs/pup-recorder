@@ -24,6 +24,7 @@ export class VideoHook {
   readonly cache = new FrameCache();
   rvfcSeq = 0;
   currMs = 0;
+  origin?: number;
   private _upgrading = new WeakSet<HTMLVideoElement>();
   private _lastUpgradeAt = new WeakMap<HTMLVideoElement, number>();
   private _lastSnapshot = new WeakMap<HTMLVideoElement, OffscreenCanvas>();

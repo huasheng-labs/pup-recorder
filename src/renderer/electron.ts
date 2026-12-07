@@ -39,8 +39,8 @@ export async function runElectronApp({ args }: RunElectronAppOptions) {
   const cmd = [electron, ...electronArgs, pupApp].join(" ");
   logger.debug(TAG, cmd);
 
-  // node-av reads/decodes/encodes on the libuv pool; a stalled Range read holds a thread, so 4 starve the encoder.
-  const env: NodeJS.ProcessEnv = { UV_THREADPOOL_SIZE: "64", ...process.env, RUST_BACKTRACE: "full" };
+  // node-av reads/decodes/encodes on the libuv pool; a stalled Range read holds a thread, so 4 starve the encoder (16 fits a 3x3 grid).
+  const env: NodeJS.ProcessEnv = { UV_THREADPOOL_SIZE: "16", ...process.env, RUST_BACKTRACE: "full" };
   const handle = exec(cmd, { stdio: ["ignore", "pipe", "pipe", "ipc"], env });
   // close, not exit: a failed spawn emits error + close only.
   handle.process.once("close", () => {

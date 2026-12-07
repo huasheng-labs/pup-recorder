@@ -17,6 +17,10 @@
   },
   "exports": {
     "./package.json": "./package.json",
+    "./mighty-rs": {
+      "types": "./mighty-rs/mighty.d.ts",
+      "import": "./mighty-rs/mighty.js"
+    },
     ".": {
       "types": "./dist/src/index.d.ts",
       "import": "./dist/index.js",

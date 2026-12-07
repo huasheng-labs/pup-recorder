@@ -20,8 +20,8 @@ export interface FrameProtocol extends AsyncDisposable {
 }
 
 // Must be called after app is ready. Deterministic-only (real-time videos self-tick, no frame protocol).
-export function useFrameProtocol(useInnerProxy: boolean, hwDecode: boolean): FrameProtocol {
-  const fs = new FrameServer(useInnerProxy, hwDecode);
+export function useFrameProtocol(useInnerProxy: boolean): FrameProtocol {
+  const fs = new FrameServer(useInnerProxy);
   protocol.handle(SCHEME, async (req) => {
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -99,9 +99,8 @@ function rgbaOk(bytes: Buffer): Response {
   if (bytes.byteLength === 0) {
     return new Response(null, { status: 410, headers: CORS_HEADERS });
   }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return new Response(copy.buffer as ArrayBuffer, {
+  // A snapshot's bytes belong to this request alone, so they go out without a copy.
+  return new Response(bytes as Uint8Array<ArrayBuffer>, {
     headers: {
       ...CORS_HEADERS,
       "content-type": "application/octet-stream",

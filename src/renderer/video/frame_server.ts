@@ -1,11 +1,20 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/05/18.
 
+import { Engine, setLogLevel, setLogSink } from "pup-recorder/mighty-rs";
 import { proxiedUrl } from "../../base/inner_proxy";
+import { logger } from "../../base/logging";
 import { useRetry } from "../../base/retry";
 import { DecodeSession } from "./decode_session";
 import { type ProbeResult, probe } from "./probe";
-import { SrcCache } from "./src_cache";
 import { encodeStubWebm } from "./stub";
+
+const KERNEL_LEVELS = ["error", "warn", "info", "debug"] as const;
+
+// Kernel levels share the pup scale (0 error .. 3 debug), so its lines land in pup's log instead of the console.
+setLogLevel(logger.level);
+setLogSink((level, tag, message) => {
+  logger[KERNEL_LEVELS[level] ?? "debug"](`[${tag}]`, message);
+});
 
 export interface VideoMeta {
   id: string;
@@ -17,9 +26,6 @@ export interface VideoMeta {
   frameHeight: number;
   fps: number;
   duration: number;
-  /** Seconds of corrupt/empty leading content held on the first decodable frame. */
-  leadGap: number;
-  alpha: boolean;
 }
 
 export interface OpenOptions {
@@ -36,15 +42,12 @@ export class FrameServer {
   private _sessions = new Map<string, DecodeSession>();
   private _probes = new Map<string, Promise<ProbeResult>>();
   private _stubs = new Map<string, Promise<Buffer>>();
-  private readonly _srcs = new SrcCache();
+  private readonly _engine = new Engine();
   private _seq = 0;
   private _closed = false;
 
   // -d decode bypasses the window interceptor, so it remaps hosts itself when the inner proxy is on.
-  constructor(
-    private readonly _useInnerProxy: boolean,
-    private readonly _hwDecode: boolean,
-  ) {}
+  constructor(private readonly _useInnerProxy: boolean) {}
 
   // One session per <video> element: a session is a single playback head, so same-src elements must not share it.
   async open(opts: OpenOptions): Promise<VideoMeta> {
@@ -72,11 +75,13 @@ export class FrameServer {
       frameHeight,
       fps: opts.fps,
       duration: info.duration,
-      leadGap: info.leadGap,
-      alpha: info.alpha,
     };
-    this._srcs.prefetch(src);
-    this._sessions.set(meta.id, new DecodeSession(meta, () => this._srcs.resolve(src), this._hwDecode));
+    const session = await DecodeSession.open({ engine: this._engine, src, meta });
+    if (this._closed) {
+      await session.close();
+      throw new Error("frame-server: closed");
+    }
+    this._sessions.set(meta.id, session);
     return meta;
   }
 
@@ -121,7 +126,7 @@ export class FrameServer {
     if (hit) {
       return hit;
     }
-    const p = useRetry({ fn: probe })(src);
+    const p = useRetry({ fn: (s: string) => probe(this._engine, s) })(src);
     p.catch(() => this._probes.delete(src));
     this._probes.set(src, p);
     return p;
@@ -137,7 +142,7 @@ export class FrameServer {
   async closeAll(): Promise<void> {
     this._closed = true;
     await this.closeSessions();
-    await this._srcs[Symbol.asyncDispose]();
+    this._engine.free();
   }
 }
 
