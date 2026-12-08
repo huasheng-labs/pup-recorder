@@ -1,10 +1,10 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/02/09.
 
 import type { BrowserWindow } from "electron";
-import { isProxyTarget, proxiedUrl } from "../base/inner_proxy";
 import { ConcurrencyLimiter } from "../base/limiter";
 import { logger } from "../base/logging";
 import { WaitableEvent } from "../base/waitable_event";
+import { isAllowedFile } from "./html_check";
 
 const TAG = "[Network]";
 
@@ -22,10 +22,10 @@ function isLocalScheme(url: string): boolean {
 export interface NetworkOptions {
   source: string;
   window: BrowserWindow;
-  useInnerProxy?: boolean;
   stubMedia?: boolean;
   /** Added to requests same-origin with source. */
   headers?: Record<string, string>;
+  allowLocalDirs: string[];
 }
 
 function originOf(url: string): string | undefined {
@@ -37,7 +37,7 @@ function originOf(url: string): string | undefined {
   }
 }
 
-export function setInterceptor({ source, window, useInnerProxy, stubMedia, headers }: NetworkOptions) {
+export function setInterceptor({ source, window, stubMedia, headers, allowLocalDirs }: NetworkOptions) {
   const req = window.webContents.session.webRequest;
   const sourceOrigin = originOf(source);
   if (headers && Object.keys(headers).length > 0 && sourceOrigin) {
@@ -65,8 +65,13 @@ export function setInterceptor({ source, window, useInnerProxy, stubMedia, heade
     events.get(key)?.signal();
   }
 
-  req.onBeforeRequest((details, callback) => {
+  req.onBeforeRequest(async (details, callback) => {
     const url = details.url;
+    if (url.startsWith("file:") && !(await isAllowedFile(url, allowLocalDirs))) {
+      logger.error(TAG, "file outside --allow-local-dirs refused:", url);
+      callback({ cancel: true });
+      return;
+    }
     // Swap media for a frame-server stub (true intrinsic size/duration) so Blink lays out like Chrome.
     if (stubMedia && details.resourceType === "media" && !url.startsWith("pup-frame:")) {
       callback({
@@ -74,22 +79,16 @@ export function setInterceptor({ source, window, useInnerProxy, stubMedia, heade
       });
       return;
     }
-    const proxied = useInnerProxy ? proxiedUrl(url) : url;
     limiter.schedule(() => {
       const key = `${window.id}_${details.id}`;
       logger.debug(TAG, `start:`, {
         key,
         url,
-        proxied,
         method: details.method,
         source,
         stats: limiter.stats,
       });
-      if (proxied === url) {
-        callback({ cancel: false });
-      } else {
-        callback({ cancel: false, redirectURL: proxied });
-      }
+      callback({ cancel: false });
       if (isLocalScheme(url)) {
         return Promise.resolve();
       }
@@ -97,7 +96,6 @@ export function setInterceptor({ source, window, useInnerProxy, stubMedia, heade
         logger.debug(TAG, `maybe timeout:`, {
           key,
           url,
-          proxied,
           method: details.method,
           source,
         });
@@ -105,16 +103,11 @@ export function setInterceptor({ source, window, useInnerProxy, stubMedia, heade
     });
   });
 
-  req.onHeadersReceived(({ url, responseHeaders }, callback) => {
+  req.onHeadersReceived(({ responseHeaders }, callback) => {
     delete responseHeaders?.["x-frame-options"];
     delete responseHeaders?.["X-Frame-Options"];
     delete responseHeaders?.["content-security-policy"];
     delete responseHeaders?.["Content-Security-Policy"];
-    // Proxying rewrote the origin, so fonts and other CORS-mode fetches need the grant the original host would have had.
-    if (useInnerProxy && isProxyTarget(url)) {
-      callback({ cancel: false, responseHeaders: { ...responseHeaders, "access-control-allow-origin": ["*"] } });
-      return;
-    }
     callback({ cancel: false, responseHeaders });
   });
 

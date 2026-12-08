@@ -19,14 +19,12 @@ export interface OpenOptions {
     fit?: string;
 }
 export declare class FrameServer {
-    private readonly _useInnerProxy;
     private _sessions;
     private _probes;
     private _stubs;
     private readonly _engine;
     private _seq;
     private _closed;
-    constructor(_useInnerProxy: boolean);
     open(opts: OpenOptions): Promise<VideoMeta>;
     stub(src: string): Promise<Buffer>;
     getFrame(id: string, idx: number): Promise<Buffer | undefined>;

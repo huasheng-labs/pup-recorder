@@ -20,8 +20,8 @@ export interface FrameProtocol extends AsyncDisposable {
 }
 
 // Must be called after app is ready. Deterministic-only (real-time videos self-tick, no frame protocol).
-export function useFrameProtocol(useInnerProxy: boolean): FrameProtocol {
-  const fs = new FrameServer(useInnerProxy);
+export function useFrameProtocol(): FrameProtocol {
+  const fs = new FrameServer();
   protocol.handle(SCHEME, async (req) => {
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });

@@ -8,9 +8,15 @@ export interface ChromiumOptions {
   disableGpu: boolean;
   disableWebSecurity: boolean;
   ignoreCertificateErrors: boolean;
+  proxy?: string;
 }
 
-export async function chromiumOptions({ disableGpu, disableWebSecurity, ignoreCertificateErrors }: ChromiumOptions) {
+export async function chromiumOptions({
+  disableGpu,
+  disableWebSecurity,
+  ignoreCertificateErrors,
+  proxy,
+}: ChromiumOptions) {
   const opts = [
     // 容器沙箱
     "no-sandbox",
@@ -56,6 +62,10 @@ export async function chromiumOptions({ disableGpu, disableWebSecurity, ignoreCe
   }
   if (ignoreCertificateErrors) {
     opts.push("ignore-certificate-errors");
+  }
+  if (proxy) {
+    // <-loopback> drops Chromium's implicit localhost bypass, so loopback goes through the proxy too.
+    opts.push(`proxy-server=${proxy}`, "proxy-bypass-list=<-loopback>");
   }
 
   if (pupLogLevel >= 3) {

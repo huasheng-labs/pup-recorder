@@ -12,16 +12,16 @@ export declare const renderSchema: z.ZodObject<{
     fps: z.ZodNumber;
     withAudio: z.ZodBoolean;
     outFiles: z.ZodArray<z.ZodString>;
-    useInnerProxy: z.ZodBoolean;
     deterministic: z.ZodBoolean;
     disableGpu: z.ZodBoolean;
     disableHwCodec: z.ZodBoolean;
-    disableWebSecurity: z.ZodBoolean;
     ignoreCertificateErrors: z.ZodBoolean;
     windowTolerant: z.ZodBoolean;
     windowTimeout: z.ZodNumber;
     screenshots: z.ZodArray<z.ZodNumber>;
     headers: z.ZodRecord<z.ZodString, z.ZodString>;
+    allowLocalDirs: z.ZodArray<z.ZodString>;
+    proxy: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export type RenderOptions = z.infer<typeof renderSchema>;
 export type ConsoleCallback = (level: string, message: string) => void;

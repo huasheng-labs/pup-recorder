@@ -16,11 +16,9 @@ export const renderSchema = z.object({
   fps: z.number().describe("Frames per second"),
   withAudio: z.boolean().describe("Capture and encode audio"),
   outFiles: z.array(z.string()).describe("Output paths; extension (.mp4/.webm) selects encoder"),
-  useInnerProxy: z.boolean().describe("Use bilibili inner proxy for resource access"),
   deterministic: z.boolean().describe("Render by frame rather than recording"),
   disableGpu: z.boolean().describe("Disable GPU rendering, may reduce performance but increase stability"),
   disableHwCodec: z.boolean().describe("Disable hardware video encode and decode (NVENC/NVDEC/VideoToolbox)"),
-  disableWebSecurity: z.boolean().describe("Drop the same-origin wall; required to record a local file"),
   ignoreCertificateErrors: z
     .boolean()
     .describe("Record over TLS the platform rejects, e.g. a self-signed intranet host"),
@@ -30,6 +28,10 @@ export const renderSchema = z.object({
   headers: z
     .record(z.string(), z.string())
     .describe("Request headers (JSON object) added to requests same-origin with the source, subresources included"),
+  allowLocalDirs: z
+    .array(z.string())
+    .describe("Directories whose regular files a file:// page may read, its same-origin wall down; none by default"),
+  proxy: z.string().optional().describe("Proxy URL every request of the recording goes through, loopback included"),
 });
 
 export type RenderOptions = z.infer<typeof renderSchema>;
@@ -61,14 +63,13 @@ export const defaultRenderOptions: RenderOptions = {
   duration: DEFAULT_DURATION,
   outFiles: DEFAULT_OUT_FILES,
   withAudio: false,
-  useInnerProxy: false,
   deterministic: false,
   disableGpu: false,
   disableHwCodec: false,
-  disableWebSecurity: false,
   ignoreCertificateErrors: false,
   windowTolerant: false,
   windowTimeout: DEFAULT_WINDOW_TIMEOUT,
   screenshots: [],
   headers: {},
+  allowLocalDirs: [],
 };

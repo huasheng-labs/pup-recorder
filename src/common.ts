@@ -42,14 +42,14 @@ export async function makeCLI(options: CLIOptions) {
     .option("-o, --out-file <paths>", shape.outFiles.description, d.outFiles.join(","))
     .option("-a, --with-audio", shape.withAudio.description, d.withAudio)
     .option("-d, --deterministic", shape.deterministic.description, d.deterministic)
-    .option("--use-inner-proxy", shape.useInnerProxy.description, d.useInnerProxy)
     .option("--disable-gpu", shape.disableGpu.description, d.disableGpu)
     .option("--disable-hw-codec", shape.disableHwCodec.description, d.disableHwCodec)
-    .option("--disable-web-security", shape.disableWebSecurity.description, d.disableWebSecurity)
     .option("--ignore-certificate-errors", shape.ignoreCertificateErrors.description, d.ignoreCertificateErrors)
     .option("--window-tolerant", shape.windowTolerant.description, d.windowTolerant)
     .option("--window-timeout <number>", shape.windowTimeout.description, `${d.windowTimeout}`)
     .option("--headers <json>", shape.headers.description)
+    .option("--allow-local-dirs <paths>", shape.allowLocalDirs.description, "")
+    .option("--proxy <url>", shape.proxy.description)
     .action(async (source: string, opts) => {
       try {
         await options.run(normalizeSource(source), {
@@ -59,16 +59,16 @@ export async function makeCLI(options: CLIOptions) {
           duration: noerr(parseNumber, d.duration)(opts.duration),
           outFiles: parseArray(parseString)(opts.outFile),
           withAudio: opts.withAudio ?? d.withAudio,
-          useInnerProxy: opts.useInnerProxy ?? d.useInnerProxy,
           deterministic: opts.deterministic ?? d.deterministic,
           disableGpu: opts.disableGpu ?? d.disableGpu,
           disableHwCodec: opts.disableHwCodec ?? d.disableHwCodec,
-          disableWebSecurity: opts.disableWebSecurity ?? d.disableWebSecurity,
           ignoreCertificateErrors: opts.ignoreCertificateErrors ?? d.ignoreCertificateErrors,
           windowTolerant: opts.windowTolerant ?? d.windowTolerant,
           windowTimeout: noerr(parseNumber, d.windowTimeout)(opts.windowTimeout),
           screenshots: parseArray(parseNumber)(opts.screenshots),
           headers: opts.headers ? shape.headers.parse(JSON.parse(opts.headers)) : d.headers,
+          allowLocalDirs: parseArray(parseString)(opts.allowLocalDirs),
+          proxy: opts.proxy,
         });
       } catch (e) {
         logger.fatal(e);

@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BrowserWindow, ipcMain } from "electron";
 import { pupPkgRoot, pupPreload } from "../base/constants";
-import { proxiedUrl } from "../base/inner_proxy";
 import { logger } from "../base/logging";
 import { useRetry } from "../base/retry";
 import { sleep } from "../base/timing";
@@ -51,7 +50,12 @@ function waitForFinish({ source, win, action, timeoutMs, tolerant, signal }: Fin
       logger.debug(TAG, "did-stop-loading:", { source });
       done();
     });
-    win.webContents.once("did-fail-load", (_e, code, desc, url) => {
+    win.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
+      // A browser still renders a page whose subframe failed; only the page itself failing ends the load.
+      if (!isMainFrame) {
+        logger.warn(TAG, "subframe did-fail-load:", { url, code, desc });
+        return;
+      }
       const msg = `did-fail-load: ${JSON.stringify({ url, source, code, desc })}`;
       logger.error(TAG, msg);
       done(new Error(msg));
@@ -117,8 +121,7 @@ function pickWorldMode(renderer: IPCRenderOptions): WorldMode {
 }
 
 async function openWindow({ source, renderer, tolerant, signal, onCreated }: WindowOptions): Promise<BrowserWindow> {
-  const { width, height, useInnerProxy } = renderer;
-  const src = useInnerProxy ? proxiedUrl(source) : source;
+  const { width, height } = renderer;
 
   const win = new BrowserWindow({
     width,
@@ -139,7 +142,7 @@ async function openWindow({ source, renderer, tolerant, signal, onCreated }: Win
       backgroundThrottling: false,
       // Carries the bridge preload into the target iframe; node stays off, as nodeIntegration keeps its false default.
       nodeIntegrationInSubFrames: true,
-      webSecurity: !renderer.disableWebSecurity,
+      webSecurity: renderer.allowLocalDirs.length === 0,
       // The wrapper is a secure scheme, so it upgrades the target to https and every http subresource it owns turns mixed.
       allowRunningInsecureContent: true,
       experimentalFeatures: true,
@@ -147,12 +150,16 @@ async function openWindow({ source, renderer, tolerant, signal, onCreated }: Win
       additionalArguments: [`${WORLD_ARG}${pickWorldMode(renderer)}`, ...(renderer.withAudio ? [AUDIO_ARG] : [])],
     },
   });
+  if (renderer.proxy) {
+    // WebRTC UDP cannot go through an HTTP proxy, so only proxied TCP may carry it.
+    win.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+  }
   setInterceptor({
     source,
     window: win,
-    useInnerProxy,
     stubMedia: renderer.deterministic,
     headers: renderer.headers,
+    allowLocalDirs: renderer.allowLocalDirs,
   });
   win.webContents.debugger.attach("1.3");
   await serveStego(win.webContents.debugger);
@@ -169,7 +176,7 @@ async function openWindow({ source, renderer, tolerant, signal, onCreated }: Win
   });
 
   try {
-    const url = createStegoURL(src, { width, height });
+    const url = createStegoURL(source, { width, height });
     await waitForFinish({
       source,
       win,

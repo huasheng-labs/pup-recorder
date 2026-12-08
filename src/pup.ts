@@ -1,6 +1,6 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/02/09.
 
-import { rm } from "node:fs/promises";
+import { realpath, rm } from "node:fs/promises";
 import { logger } from "./base/logging";
 import { runElectronApp } from "./renderer/electron";
 import { checkHTML } from "./renderer/html_check";
@@ -44,9 +44,6 @@ async function runPupApp(source: string, render: RenderOptions) {
   if (render.withAudio) {
     args.push(`--with-audio`);
   }
-  if (render.useInnerProxy) {
-    args.push(`--use-inner-proxy`);
-  }
   if (render.deterministic) {
     args.push(`--deterministic`);
   }
@@ -55,9 +52,6 @@ async function runPupApp(source: string, render: RenderOptions) {
   }
   if (render.disableHwCodec) {
     args.push(`--disable-hw-codec`);
-  }
-  if (render.disableWebSecurity) {
-    args.push(`--disable-web-security`);
   }
   if (render.ignoreCertificateErrors) {
     args.push(`--ignore-certificate-errors`);
@@ -71,8 +65,14 @@ async function runPupApp(source: string, render: RenderOptions) {
   if (Object.keys(render.headers).length > 0) {
     args.push(`--headers`, JSON.stringify(render.headers));
   }
+  if (render.allowLocalDirs.length > 0) {
+    args.push(`--allow-local-dirs`, render.allowLocalDirs.join(","));
+  }
+  if (render.proxy) {
+    args.push(`--proxy`, render.proxy);
+  }
 
-  return runElectronApp({ args });
+  return runElectronApp({ args, proxy: render.proxy });
 }
 
 const d = defaultRenderOptions;
@@ -82,7 +82,9 @@ export async function pup(source: string, options: Partial<PupOptions>): Promise
 
   const { signal } = options;
   signal?.throwIfAborted();
-  checkHTML(source);
+  // Real paths, so a file's own real path can be matched against them.
+  const allowLocalDirs = await Promise.all((options.allowLocalDirs ?? d.allowLocalDirs).map((dir) => realpath(dir)));
+  await checkHTML(source, allowLocalDirs);
 
   const outFiles = options.outFiles ?? d.outFiles;
   const renderOpts: RenderOptions = {
@@ -91,16 +93,16 @@ export async function pup(source: string, options: Partial<PupOptions>): Promise
     fps: options.fps ?? d.fps,
     duration: options.duration ?? d.duration,
     withAudio: options.withAudio ?? d.withAudio,
-    useInnerProxy: options.useInnerProxy ?? d.useInnerProxy,
     deterministic: options.deterministic ?? d.deterministic,
     disableGpu: options.disableGpu ?? d.disableGpu,
     disableHwCodec: options.disableHwCodec ?? d.disableHwCodec,
-    disableWebSecurity: options.disableWebSecurity ?? d.disableWebSecurity,
     ignoreCertificateErrors: options.ignoreCertificateErrors ?? d.ignoreCertificateErrors,
     windowTolerant: options.windowTolerant ?? d.windowTolerant,
     windowTimeout: options.windowTimeout ?? d.windowTimeout,
     screenshots: options.screenshots ?? d.screenshots,
     headers: options.headers ?? d.headers,
+    allowLocalDirs,
+    proxy: options.proxy,
     outFiles,
   };
 

@@ -9,11 +9,12 @@ import { pupApp } from "../base/constants";
 import { logger } from "../base/logging";
 import { exec, PUP_ARGS_KEY } from "../base/process";
 
-export async function electronOpts(args: unknown[]) {
+export async function electronOpts(args: unknown[], proxy?: string) {
   const flags = await chromiumOptions({
     disableGpu: args.includes("--disable-gpu"),
-    disableWebSecurity: args.includes("--disable-web-security"),
+    disableWebSecurity: args.includes("--allow-local-dirs"),
     ignoreCertificateErrors: args.includes("--ignore-certificate-errors"),
+    proxy,
   });
   return [...flags, "headless=new"];
 }
@@ -22,12 +23,13 @@ const TAG = "[Electron]";
 
 export interface RunElectronAppOptions {
   args: unknown[];
+  proxy?: string;
 }
 
-export async function runElectronApp({ args }: RunElectronAppOptions) {
+export async function runElectronApp({ args, proxy }: RunElectronAppOptions) {
   // Lazy: electron's entry throws if the binary is absent, so util-only consumers must not load it at import time.
   const { default: electron } = await import("electron");
-  const opts = await electronOpts(args);
+  const opts = await electronOpts(args, proxy);
   // Per-process profile: isolates this call's Chromium cache (warmup windows share it via defaultSession), wiped on close.
   const profileDir = await mkdtemp(join(tmpdir(), "pup-profile-"));
   const electronArgs = opts.map((a) => `--${a}`);

@@ -1,7 +1,6 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/05/18.
 
 import { Engine, setLogLevel, setLogSink } from "pup-recorder/mighty-rs";
-import { proxiedUrl } from "../../base/inner_proxy";
 import { logger } from "../../base/logging";
 import { useRetry } from "../../base/retry";
 import { DecodeSession } from "./decode_session";
@@ -46,15 +45,12 @@ export class FrameServer {
   private _seq = 0;
   private _closed = false;
 
-  // -d decode bypasses the window interceptor, so it remaps hosts itself when the inner proxy is on.
-  constructor(private readonly _useInnerProxy: boolean) {}
-
   // One session per <video> element: a session is a single playback head, so same-src elements must not share it.
   async open(opts: OpenOptions): Promise<VideoMeta> {
     if (this._closed) {
       throw new Error("frame-server: closed");
     }
-    const src = this._useInnerProxy ? proxiedUrl(opts.src) : opts.src;
+    const { src } = opts;
     const info = await this.probeCached(src);
     if (this._closed) {
       throw new Error("frame-server: closed");
@@ -90,20 +86,19 @@ export class FrameServer {
     if (this._closed) {
       throw new Error("frame-server: closed");
     }
-    const real = this._useInnerProxy ? proxiedUrl(src) : src;
-    const hit = this._stubs.get(real);
+    const hit = this._stubs.get(src);
     if (hit) {
       return hit;
     }
-    const p = this.probeCached(real).then((info) =>
+    const p = this.probeCached(src).then((info) =>
       encodeStubWebm({
         width: info.width,
         height: info.height,
         duration: info.duration,
       }),
     );
-    p.catch(() => this._stubs.delete(real));
-    this._stubs.set(real, p);
+    p.catch(() => this._stubs.delete(src));
+    this._stubs.set(src, p);
     return p;
   }
 
