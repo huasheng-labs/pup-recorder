@@ -3,6 +3,7 @@
 import type { WebFrameMain } from "electron";
 import { logger } from "../../base/logging";
 import { abortable } from "../../base/timing";
+import { executeIn } from "../frame_eval";
 
 const TAG = "[Video]";
 
@@ -20,7 +21,8 @@ export async function advanceVideos({ frame, timestampMs, signal }: AdvanceOptio
   signal?.throwIfAborted();
   try {
     await abortable(
-      frame.executeJavaScript(
+      executeIn(
+        frame,
         `window.__pup_video__&&(async()=>{await __pup_video__.ready();await __pup_video__.advance(${timestampMs})})()`,
       ),
       signal,

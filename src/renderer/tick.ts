@@ -1,6 +1,7 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/04/01.
 
 import { withTimeout } from "../base/timing";
+import { executeIn } from "./frame_eval";
 import { type AdvanceOptions, advanceVideos } from "./video/advance";
 
 export const TICK_SYMBOL = "__pup_tick__";
@@ -15,7 +16,7 @@ export async function tick(args: AdvanceOptions) {
   const frames = frame.framesInSubtree.filter((f) => !f.detached);
   await Promise.all(
     frames.flatMap((f) => [
-      withTimeout(f.executeJavaScript(expr), 5_000, "tick.executeJavaScript"),
+      withTimeout(executeIn(f, expr), 5_000, "tick.executeJavaScript"),
       advanceVideos({ frame: f, timestampMs, signal }),
     ]),
   );

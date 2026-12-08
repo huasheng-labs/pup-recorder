@@ -4,6 +4,8 @@ import type { Debugger, Size, WebContents } from "electron";
 import { withTimeout } from "./timing";
 
 const CDP_TIMEOUT_MS = 5_000;
+// A page whose tasks keep posting tasks (a postMessage ping-pong) never idles, and virtual time only advances on idle.
+const MAX_STARVED_TASKS = 1_000;
 
 export function send(cdp: Debugger, method: string, params?: object): Promise<unknown> {
   return withTimeout(cdp.sendCommand(method, params), CDP_TIMEOUT_MS, `cdp.${method}`);
@@ -28,10 +30,11 @@ export function advanceVirtualTime(cdp: Debugger, budget: number): Promise<void>
       }
     };
     cdp.on("message", handler);
-    // No starvation cap (would skip pending work non-deterministically); capture starts post did-stop-loading, and CDP_TIMEOUT_MS turns a real stall into a failed render.
+    // The starvation cap counts tasks, not wall time, so where a storming page advances does not depend on machine speed.
     send(cdp, "Emulation.setVirtualTimePolicy", {
       policy: "advance",
       budget,
+      maxVirtualTimeTaskStarvationCount: MAX_STARVED_TASKS,
     }).catch((e) => {
       clearTimeout(timeout);
       cdp.off("message", handler);

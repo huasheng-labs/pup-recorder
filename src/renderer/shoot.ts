@@ -124,8 +124,16 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
       const swapped = waitStegoTick(win.webContents);
       swapped.catch(() => {});
       // Independent targets (iframe clock vs main-frame stego canvas): one concurrent hop instead of two serial ones.
-      await Promise.all([tick({ frame: iframe, timestampMs: frameMs, signal }), drawStego(win.webContents, frameMs)]);
-      await Promise.all([advanceVirtualTime(cdp, frameInterval), swapped]);
+      try {
+        await Promise.all([tick({ frame: iframe, timestampMs: frameMs, signal }), drawStego(win.webContents, frameMs)]);
+        await Promise.all([advanceVirtualTime(cdp, frameInterval), swapped]);
+      } catch (e) {
+        signal?.throwIfAborted();
+        throw new Error(
+          `${e instanceof Error ? e.message : String(e)} @ frame ${frameId}/${total} (${Math.round(frameMs)}ms)`,
+          { cause: e },
+        );
+      }
       const painted = await paint({ source, fps, win, size: { width, height }, ms: frameMs });
       if (painted) {
         held = 0;
