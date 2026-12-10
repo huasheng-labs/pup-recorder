@@ -19,4 +19,5 @@ export {
   type ProgressCallback,
   type RenderOptions,
   type RenderResult,
+  renderSchema,
 } from "./renderer/schema";
