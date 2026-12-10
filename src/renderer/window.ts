@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BrowserWindow, ipcMain } from "electron";
+import { BrowserWindow, ipcMain, webFrameMain } from "electron";
 import { pupPkgRoot, pupPreload } from "../base/constants";
 import { logger } from "../base/logging";
 import { useRetry } from "../base/retry";
@@ -50,9 +50,12 @@ function waitForFinish({ source, win, action, timeoutMs, tolerant, signal }: Fin
       logger.debug(TAG, "did-stop-loading:", { source });
       done();
     });
-    win.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
+    win.webContents.on("did-fail-load", (_e, code, desc, url, isMainFrame, processId, routingId) => {
+      // The page is the stego wrapper's #target iframe, so a direct child of the main frame failing is the page failing.
+      const parent = webFrameMain.fromId(processId, routingId)?.parent;
+      const isPage = isMainFrame || parent?.frameTreeNodeId === win.webContents.mainFrame.frameTreeNodeId;
       // A browser still renders a page whose subframe failed; only the page itself failing ends the load.
-      if (!isMainFrame) {
+      if (!isPage) {
         logger.warn(TAG, "subframe did-fail-load:", { url, code, desc });
         return;
       }

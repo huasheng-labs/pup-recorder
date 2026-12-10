@@ -103,7 +103,15 @@ export function setInterceptor({ source, window, stubMedia, headers, allowLocalD
     });
   });
 
-  req.onHeadersReceived(({ responseHeaders }, callback) => {
+  req.onHeadersReceived(({ resourceType, frame, responseHeaders }, callback) => {
+    // Only the recorded page, the wrapper's own iframe, is kept from downloading; deeper frames act as in Chrome.
+    if (resourceType === "subFrame" && frame?.parent === window.webContents.mainFrame) {
+      for (const name in responseHeaders) {
+        if (name.toLowerCase() === "content-disposition") {
+          delete responseHeaders[name];
+        }
+      }
+    }
     delete responseHeaders?.["x-frame-options"];
     delete responseHeaders?.["X-Frame-Options"];
     delete responseHeaders?.["content-security-policy"];
