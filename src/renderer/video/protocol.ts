@@ -16,7 +16,7 @@ const CORS_HEADERS: Record<string, string> = {
 };
 
 export interface FrameProtocol extends AsyncDisposable {
-  closeSessions(): Promise<void>;
+  retireSessions(): void;
 }
 
 // Must be called after app is ready. Deterministic-only (real-time videos self-tick, no frame protocol).
@@ -67,7 +67,7 @@ export function useFrameProtocol(): FrameProtocol {
     }
   });
   return {
-    closeSessions: () => fs.closeSessions(),
+    retireSessions: () => fs.retireSessions(),
     [Symbol.asyncDispose]: async () => {
       protocol.unhandle(SCHEME);
       await fs.closeAll();

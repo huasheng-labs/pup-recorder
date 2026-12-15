@@ -15,6 +15,7 @@ export class DecodeSession {
   private _closed = false;
 
   private constructor(
+    readonly src: string,
     readonly meta: VideoMeta,
     private readonly _project: Project,
     private readonly _renderer: Renderer,
@@ -32,7 +33,7 @@ export class DecodeSession {
       };
       await renderer.bindAudio(() => undefined);
       await renderer.setProject(project);
-      return new DecodeSession(meta, project, renderer, (await project.plan()).frames);
+      return new DecodeSession(src, meta, project, renderer, (await project.plan()).frames);
     } catch (e) {
       renderer.free();
       project.free();

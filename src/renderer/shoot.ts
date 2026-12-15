@@ -1,7 +1,7 @@
 // Created by Autokaka (qq1909698494@gmail.com) on 2026/03/13.
 
 import type { BrowserWindow, NativeImage, Size } from "electron";
-import { advanceVirtualTime, pauseVirtualTime, rebuildDrawable } from "../base/cdp";
+import { pauseVirtualTime, rebuildDrawable, VirtualClock } from "../base/cdp";
 import { EncoderPipeline } from "../base/encoder/pipeline";
 import { sizeEquals } from "../base/image";
 import { logger } from "../base/logging";
@@ -13,7 +13,7 @@ import type { IpcDonePayload } from "./ipc";
 import type { IPCRenderOptions } from "./schema";
 import { ScreenshotTaker } from "./screenshot";
 import { decodeStego, drawStego, FRAME_SYNC_MARKER_WIDTH, waitStegoTick } from "./stego";
-import { tick } from "./tick";
+import { Clocks } from "./tick";
 import { useFrameProtocol } from "./video/protocol";
 import { disposeWindow, loadWindow } from "./window";
 
@@ -24,17 +24,21 @@ interface PaintOptions {
   source: string;
   fps: number;
   win: BrowserWindow;
+  clock: VirtualClock;
   size: Size;
   ms: number;
 }
 
 // Waits for a composited frame whose stego row matches ms; on the first frame only, FirstFrameGate holds the first match as baseline and only lets a later composite that differs beyond threshold through, so a stego row landing before the page's first paint cannot be captured as an empty frame 0.
-async function paint({ win, fps, size, ms }: PaintOptions): Promise<Frame | undefined> {
+async function paint({ win, clock, fps, size, ms }: PaintOptions): Promise<Frame | undefined> {
   let clearDirtyCheck: VoidFunction | undefined;
   const frameSize: Size = { width: size.width, height: size.height + 1 };
   const isFirstFrame = Math.abs(1000 / fps - ms) < 1;
   // Gate waits at most 300ms for a differing frame; a page that stays blank is accepted as-is.
   const gate = isFirstFrame ? new FirstFrameGate({ width: size.width, height: size.height, windowMs: 300 }) : undefined;
+  // A row missing or far behind means the compositor lost the stego canvas, as a GPU process loss does.
+  let lost = false;
+  let lent = 0;
   try {
     return await new Promise<Frame | undefined>((resolve) => {
       const handler = (_e: unknown, _d: unknown, image: NativeImage): void => {
@@ -45,6 +49,7 @@ async function paint({ win, fps, size, ms }: PaintOptions): Promise<Frame | unde
         // Decode the 2-row tail first; the full-frame readback (~8MB memcpy) is paid only on a match.
         const sliver = image.crop({ x: 0, y: frameSize.height - 2, width: FRAME_SYNC_MARKER_WIDTH, height: 2 });
         const ts = decodeStego(sliver.toBitmap(), { width: FRAME_SYNC_MARKER_WIDTH, height: 2 });
+        lost = ts === undefined || ms - ts > 1500 / fps;
         if (ts === undefined || ms - ts > 1) {
           return; // stego row still behind the target timestamp
         }
@@ -58,7 +63,8 @@ async function paint({ win, fps, size, ms }: PaintOptions): Promise<Frame | unde
       };
       win.webContents.on("paint", handler);
       const timeout = isFirstFrame ? fps * 10 : fps * 5;
-      const refreshFps = Math.floor(isFirstFrame ? fps : fps / 2);
+      // A tick lasts one frame, so below 2fps every tick rebuilds.
+      const refreshFps = Math.max(1, Math.floor(isFirstFrame ? fps : fps / 2));
       clearDirtyCheck = periodical(async (stuck) => {
         if (stuck >= timeout) {
           logger.warn(TAG, `paint timeout @ ${ms}`);
@@ -68,6 +74,14 @@ async function paint({ win, fps, size, ms }: PaintOptions): Promise<Frame | unde
           // No differing frame inside the window: the page starts blank, its true first frame is the baseline.
           win.webContents.off("paint", handler);
           resolve(gate.baseline);
+        } else if (lost && lent < fps) {
+          // Capped at a second per frame: a compositor that stays lost must not run the page's clock away.
+          lent++;
+          logger.debug(TAG, `stego row lost @ ${ms}, lending virtual time`);
+          await Promise.all([clock.lend(), drawStego(win.webContents, ms)]).catch((e) => {
+            // The next frame's own bounded draw fails the shoot if the renderer stopped answering.
+            logger.debug(TAG, "stego redraw failed:", e);
+          });
         } else if (stuck % refreshFps === 0) {
           await rebuildDrawable(win.webContents, frameSize);
         }
@@ -88,7 +102,12 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
 
   await using frames = useFrameProtocol();
   const tInit = performance.now();
-  const winP = loadWindow({ source, renderer: options, signal, onCreated: () => frames.closeSessions() });
+  const clocks = new Clocks();
+  const onCreated = async (w: BrowserWindow) => {
+    frames.retireSessions();
+    await clocks.attach(w.webContents.debugger);
+  };
+  const winP = loadWindow({ source, renderer: options, signal, onCreated });
   await using pipeline = await EncoderPipeline.create({ width, height, fps, outFiles, withAudio, disableHwCodec });
   const win = await winP;
   logger.debug(TAG, "init done:", { source, cost: Math.round(performance.now() - tInit) });
@@ -104,6 +123,7 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
   const blankStats = new BlankStats(width, height);
   const dropStats = new DropStats(fps);
   const cdp = win.webContents.debugger;
+  const clock = new VirtualClock(cdp, frameInterval);
   const main = win.webContents.mainFrame;
   const iframe = main.frames[0];
   try {
@@ -113,7 +133,7 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
 
     // Video opens land on wall time while the capture clock is virtual; prime one tick at 0 so frame 0's stego match composites the first painted frame, not the pre-open empty canvas.
     if (total > 0 && iframe) {
-      await tick({ frame: iframe, timestampMs: 0, signal });
+      await clocks.tick({ frame: iframe, timestampMs: 0, signal });
     }
 
     for (let frameId = 0; frameId < total; frameId++) {
@@ -125,8 +145,11 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
       swapped.catch(() => {});
       // Independent targets (iframe clock vs main-frame stego canvas): one concurrent hop instead of two serial ones.
       try {
-        await Promise.all([tick({ frame: iframe, timestampMs: frameMs, signal }), drawStego(win.webContents, frameMs)]);
-        await Promise.all([advanceVirtualTime(cdp, frameInterval), swapped]);
+        await Promise.all([
+          clocks.tick({ frame: iframe, timestampMs: frameMs, signal }),
+          drawStego(win.webContents, frameMs),
+        ]);
+        await Promise.all([clock.step(), swapped]);
       } catch (e) {
         signal?.throwIfAborted();
         throw new Error(
@@ -134,7 +157,7 @@ export async function shoot(options: IPCRenderOptions): Promise<IpcDonePayload> 
           { cause: e },
         );
       }
-      const painted = await paint({ source, fps, win, size: { width, height }, ms: frameMs });
+      const painted = await paint({ source, fps, win, clock, size: { width, height }, ms: frameMs });
       if (painted) {
         held = 0;
         dropStats.wrote();

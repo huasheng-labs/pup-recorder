@@ -1,4 +1,4 @@
 export interface FrameProtocol extends AsyncDisposable {
-    closeSessions(): Promise<void>;
+    retireSessions(): void;
 }
 export declare function useFrameProtocol(): FrameProtocol;

@@ -59,6 +59,7 @@ await build({
     "src/runtime/audio.ts", //
     "src/runtime/render.ts",
     "src/runtime/shoot.ts",
+    "src/runtime/worker.ts",
   ],
   format: "iife",
   banner: {},

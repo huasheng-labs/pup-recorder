@@ -7,7 +7,7 @@ interface AnimEntry {
   cssHeld: boolean;
 }
 
-type Clock = () => number;
+export type Clock = () => number;
 
 const AP = Animation.prototype;
 const PLAY = AP.play;

@@ -6,6 +6,7 @@ export interface DecodeSessionOptions {
     meta: VideoMeta;
 }
 export declare class DecodeSession {
+    readonly src: string;
     readonly meta: VideoMeta;
     private readonly _project;
     private readonly _renderer;

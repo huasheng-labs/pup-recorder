@@ -39,6 +39,7 @@ export interface OpenOptions {
 
 export class FrameServer {
   private _sessions = new Map<string, DecodeSession>();
+  private _retired = new Map<string, DecodeSession[]>();
   private _probes = new Map<string, Promise<ProbeResult>>();
   private _stubs = new Map<string, Promise<Buffer>>();
   private readonly _engine = new Engine();
@@ -78,6 +79,7 @@ export class FrameServer {
       throw new Error("frame-server: closed");
     }
     this._sessions.set(meta.id, session);
+    await this.closeRetired(src);
     return meta;
   }
 
@@ -127,16 +129,24 @@ export class FrameServer {
     return p;
   }
 
-  // A closed window never sends its close requests, so the warmup's sessions would keep decoding beside the real load.
-  async closeSessions(): Promise<void> {
-    const sessions = [...this._sessions.values()];
+  // A closed window never sends its close requests; its sessions read on until the next window reopens their sources or the shoot ends.
+  retireSessions(): void {
+    for (const session of this._sessions.values()) {
+      this._retired.set(session.src, [...(this._retired.get(session.src) ?? []), session]);
+    }
     this._sessions.clear();
+  }
+
+  private async closeRetired(src?: string): Promise<void> {
+    const sessions = src === undefined ? [...this._retired.values()].flat() : (this._retired.get(src) ?? []);
+    src === undefined ? this._retired.clear() : this._retired.delete(src);
     await Promise.all(sessions.map((s) => s.close()));
   }
 
   async closeAll(): Promise<void> {
     this._closed = true;
-    await this.closeSessions();
+    this.retireSessions();
+    await this.closeRetired();
     this._engine.free();
   }
 }

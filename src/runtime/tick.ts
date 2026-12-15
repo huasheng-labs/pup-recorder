@@ -1,10 +1,14 @@
-import { AnimationHook } from "./animation";
+import type { Clock } from "./animation";
+
+interface Tick {
+  process: (timestampMs: number, epochMs: number) => void;
+}
 
 declare global {
-  interface Window {
-    __pup_tick__?: { process: (ms: number) => void };
-  }
+  var __pup_tick__: Tick | undefined;
 }
+
+type FrameHook = (ms: number) => void;
 
 interface Timer {
   type: "timeout" | "interval";
@@ -32,13 +36,14 @@ const IDLE_BUDGET_MS = 16;
 const MAX_NESTING = 5;
 const NESTED_MIN_DELAY_MS = 4;
 
-export function installTickHook(): void {
-  if (window.__pup_tick__) {
+// A worker runs this too, so it patches only globals a worker has as well, and frame-only parts where they exist.
+export function installTickHook(hookFrames?: (clock: Clock) => FrameHook): void {
+  if (globalThis.__pup_tick__) {
     return;
   }
 
   const REAL_DATE = Date;
-  const dateOrigin = REAL_DATE.now();
+  let dateOrigin = REAL_DATE.now();
   let origin: number | undefined;
   let currMs = 0;
   let lastNow = 0;
@@ -64,52 +69,56 @@ export function installTickHook(): void {
   FakeDate.now = () => Math.floor(dateOrigin + now());
   FakeDate.parse = REAL_DATE.parse;
   FakeDate.UTC = REAL_DATE.UTC;
-  (window as unknown as { Date: unknown }).Date = FakeDate;
   performance.now = now;
-  Object.defineProperty(document.timeline, "currentTime", { configurable: true, get: () => currMs });
+  if (typeof document !== "undefined") {
+    Object.defineProperty(document.timeline, "currentTime", { configurable: true, get: () => currMs });
+  }
 
-  window.requestAnimationFrame = (cb) => {
+  globalThis.requestAnimationFrame = (cb) => {
     const id = nextId++;
     rafQueue.push({ id, cb });
     return id;
   };
-  window.cancelAnimationFrame = (id) => {
+  globalThis.cancelAnimationFrame = (id) => {
     rafQueue = rafQueue.filter((r) => r.id !== id);
   };
-  window.requestIdleCallback = (cb) => {
-    const id = nextId++;
-    idleQueue.push({ id, cb });
-    return id;
-  };
-  window.cancelIdleCallback = (id) => {
-    idleQueue = idleQueue.filter((r) => r.id !== id);
-  };
+  // A worker has no idle callbacks, and a page feature-detecting them there must not find ours.
+  if ("requestIdleCallback" in globalThis) {
+    globalThis.requestIdleCallback = (cb) => {
+      const id = nextId++;
+      idleQueue.push({ id, cb });
+      return id;
+    };
+    globalThis.cancelIdleCallback = (id) => {
+      idleQueue = idleQueue.filter((r) => r.id !== id);
+    };
+  }
   function schedule(type: Timer["type"], cb: TimerHandler, delay: number, args: unknown[]): number {
     const id = nextId++;
     const d = nesting > MAX_NESTING ? Math.max(delay, NESTED_MIN_DELAY_MS) : delay;
     timers.set(id, { type, cb, args, delay: d, next: currMs + d, level: nesting + 1 });
     return id;
   }
-  (window as unknown as { setTimeout: unknown }).setTimeout = (cb: TimerHandler, delay?: number, ...args: unknown[]) =>
-    schedule("timeout", cb, delay || 0, args);
-  (window as unknown as { setInterval: unknown }).setInterval = (
-    cb: TimerHandler,
-    delay?: number,
-    ...args: unknown[]
-  ) => schedule("interval", cb, Math.max(delay || 0, 1), args);
   const clear = (id: unknown) => {
     if (typeof id === "number") {
       timers.delete(id);
     }
   };
-  window.clearTimeout = clear;
-  window.clearInterval = clear;
+  // A plain function is no DateConstructor, and the timer types merge the DOM's and Node's overloads.
+  Object.assign(globalThis, {
+    Date: FakeDate,
+    setTimeout: (cb: TimerHandler, delay?: number, ...args: unknown[]) => schedule("timeout", cb, delay || 0, args),
+    setInterval: (cb: TimerHandler, delay?: number, ...args: unknown[]) =>
+      schedule("interval", cb, Math.max(delay || 0, 1), args),
+    clearTimeout: clear,
+    clearInterval: clear,
+  });
 
   function invoke(fn: () => void) {
     try {
       fn();
     } catch (e) {
-      // Callbacks stay isolated like native tasks; reportError takes the native uncaught path (console + window.onerror).
+      // Callbacks stay isolated like native tasks; reportError takes the native uncaught path (console + onerror).
       reportError(e);
     }
   }
@@ -146,12 +155,11 @@ export function installTickHook(): void {
     }
   }
 
-  const animations = new AnimationHook(() => currMs);
-  animations.install();
-
-  function process(timestampMs: number) {
-    // A frame attached mid-capture starts its own clock at zero, like a native document's time origin.
+  function process(timestampMs: number, epochMs: number) {
+    // A frame or worker attached mid-capture starts its own clock at zero, like a native time origin.
     origin ??= timestampMs;
+    // Date is one wall clock across every frame and worker, while each one's performance.now() counts from its origin.
+    dateOrigin = epochMs + origin;
     const ms = timestampMs - origin;
     runTimers(ms);
     currMs = ms;
@@ -163,8 +171,9 @@ export function installTickHook(): void {
     for (const r of idleQueue.splice(0)) {
       invoke(() => r.cb(idle));
     }
-    animations.sync(currMs);
+    onFrame?.(currMs);
   }
 
-  window.__pup_tick__ = { process };
+  const onFrame = hookFrames?.(() => currMs);
+  globalThis.__pup_tick__ = { process };
 }

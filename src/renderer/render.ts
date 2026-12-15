@@ -144,7 +144,8 @@ export async function render(options: IPCRenderOptions): Promise<IpcDonePayload>
           return undefined;
         }
         stuck++;
-        if (stuck >= fps) {
+        // A frame interval without a frame is the cadence itself, so a stall needs two at least.
+        if (stuck >= Math.max(fps, 2)) {
           rejecter?.(new Error(`renderer stalled for ${Math.round((stuck * 1000) / fps)}ms @ ${written}`));
         } else if (stuck === 1 || stuck === Math.floor(fps / 2)) {
           await rebuildDrawable(win.webContents, frameSize);

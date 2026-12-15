@@ -20,6 +20,7 @@ export interface OpenOptions {
 }
 export declare class FrameServer {
     private _sessions;
+    private _retired;
     private _probes;
     private _stubs;
     private readonly _engine;
@@ -30,6 +31,7 @@ export declare class FrameServer {
     getFrame(id: string, idx: number): Promise<Buffer | undefined>;
     close(id: string): Promise<void>;
     private probeCached;
-    closeSessions(): Promise<void>;
+    retireSessions(): void;
+    private closeRetired;
     closeAll(): Promise<void>;
 }

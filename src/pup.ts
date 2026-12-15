@@ -86,11 +86,15 @@ export async function pup(source: string, options: Partial<PupOptions>): Promise
   const allowLocalDirs = await Promise.all((options.allowLocalDirs ?? d.allowLocalDirs).map((dir) => realpath(dir)));
   await checkHTML(source, allowLocalDirs);
 
+  const fps = options.fps ?? d.fps;
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error(`fps must be a positive number, got ${fps}`);
+  }
   const outFiles = options.outFiles ?? d.outFiles;
   const renderOpts: RenderOptions = {
     width: options.width ?? d.width,
     height: options.height ?? d.height,
-    fps: options.fps ?? d.fps,
+    fps,
     duration: options.duration ?? d.duration,
     withAudio: options.withAudio ?? d.withAudio,
     deterministic: options.deterministic ?? d.deterministic,

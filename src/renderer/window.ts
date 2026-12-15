@@ -230,7 +230,6 @@ export async function loadWindow({ source, renderer, onCreated, signal }: Window
 
   if (warmup) {
     warmup.webContents.removeAllListeners();
-    unsetInterceptor(warmup);
     await sleep(2000);
     await disposeWindow(warmup);
   }

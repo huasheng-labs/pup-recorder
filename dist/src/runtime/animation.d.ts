@@ -1,4 +1,4 @@
-type Clock = () => number;
+export type Clock = () => number;
 export declare class AnimationHook {
     private readonly _clock;
     private readonly _entries;
@@ -12,4 +12,3 @@ export declare class AnimationHook {
     private endTime;
     private cssPaused;
 }
-export {};
