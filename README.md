@@ -1,8 +1,12 @@
-# pup-recorder
+![pup-recorder · Web to video](assets/studio.webp)
 
-Render a web page to MP4 or WebM with headless Electron. Capture a URL, a local file, or a `data:` document in real time, or step through frames for repeatable renders.
+<div align="center">
 
-[Install](#install) · [Node API](#api) · [Command line](#cli) · [Production notes](#production)
+Record a web page to **MP4** or **WebM** with headless Electron.
+
+**[Install](#install)** · [API](#api) · [CLI](#cli) · [Production](#production)
+
+</div>
 
 ## Install
 
@@ -23,6 +27,8 @@ node node_modules/pup-recorder/dist/cli.js "data:text/html,<h1>Hello</h1>" -t 3 
 Open `hello.mp4` in the current directory. You should see “Hello” for three seconds. Replace the quoted source with a page URL to capture your own content.
 
 ## Features
+
+Capture a URL, a local file, or a `data:` document.
 
 - Offscreen rendering without a display server.
 - Real-time recording or deterministic frame-by-frame rendering.
